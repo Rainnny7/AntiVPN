@@ -1,5 +1,18 @@
 # Copy .env.example to .env and fill it in, then: docker compose up -d
 services:
+  # Docker creates the data folders as root, so hand them to the user AntiVPN runs as
+  permissions:
+    image: ghcr.io/rainnny7/antivpn:latest
+    build: .
+    user: root
+    network_mode: none
+    entrypoint: [ "chown", "-R", "antivpn:antivpn", "/app/data", "/app/maxmind" ]
+    healthcheck:
+      disable: true
+    volumes:
+      - ./data/app:/app/data
+      - ./data/maxmind:/app/maxmind
+
   antivpn:
     image: ghcr.io/rainnny7/antivpn:latest
     build: .
@@ -29,6 +42,8 @@ services:
       - ./data/maxmind:/app/maxmind
       # - ./application.yml:/app/config/application.yml:ro # Optional overrides
     depends_on:
+      permissions:
+        condition: service_completed_successfully
       mariadb:
         condition: service_healthy
       redis:
