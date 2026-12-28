@@ -1,5 +1,6 @@
 package me.braydon.antivpn.service;
 
+import com.maxmind.db.Reader;
 import com.maxmind.geoip2.DatabaseReader;
 import com.maxmind.geoip2.model.AsnResponse;
 import com.maxmind.geoip2.model.CityResponse;
@@ -10,13 +11,13 @@ import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import me.braydon.antivpn.common.FileUtils;
+import me.braydon.antivpn.common.WebRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -26,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
@@ -51,6 +53,11 @@ public class MaxmindService {
      * MaxMind updates GeoLite2 twice a week.
      */
     private static final Duration MAX_AGE = Duration.ofDays(7L);
+    
+    /**
+     * How long each download request can take.
+     */
+    private static final Duration DOWNLOAD_TIMEOUT = Duration.ofMinutes(5L);
     
     /**
      * Redirects are followed by hand so the credentials
@@ -222,17 +229,16 @@ public class MaxmindService {
         Path tempDir = null;
         try {
             log.info("Downloading database {}...", id);
-            tempDir = Files.createTempDirectory("maxmind-");
+            tempDir = Files.createTempDirectory(directory.toPath(), "download-"); // Same disk, so the move below is atomic
             Path tarFile = tempDir.resolve(id + ".tar.gz");
-            try (InputStream inputStream = openDownload(id)) {
-                Files.copy(inputStream, tarFile, StandardCopyOption.REPLACE_EXISTING);
-            }
+            fetchDownload(id, tarFile);
             FileUtils.extract(tarFile.toFile(), tempDir.toFile(), ".mmdb");
             Path extracted = tempDir.resolve(id + ".mmdb");
             if (!Files.exists(extracted)) {
                 throw new IOException("Archive did not contain " + id + ".mmdb");
             }
-            Files.move(extracted, getFile(database).toPath(), StandardCopyOption.REPLACE_EXISTING);
+            new DatabaseReader.Builder(extracted.toFile()).fileMode(Reader.FileMode.MEMORY).build().close(); // Never replace a good copy with a broken one
+            Files.move(extracted, getFile(database).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             log.info("Successfully downloaded database '{}'", id);
             return true;
         } catch (Exception ex) {
@@ -245,9 +251,8 @@ public class MaxmindService {
         }
     }
     
-    @NonNull
-    private InputStream openDownload(@NonNull String id) throws IOException, InterruptedException {
-        HttpRequest.Builder request = HttpRequest.newBuilder().timeout(Duration.ofMinutes(5L));
+    private void fetchDownload(@NonNull String id, @NonNull Path target) throws IOException, InterruptedException {
+        HttpRequest.Builder request = HttpRequest.newBuilder();
         if (accountId == null || accountId.isBlank()) {
             log.warn("No maxmind.account-id configured, falling back to the legacy download endpoint");
             request.uri(URI.create(String.format(LEGACY_DOWNLOAD_URL, id, license)));
@@ -255,21 +260,19 @@ public class MaxmindService {
             String credentials = Base64.getEncoder().encodeToString((accountId + ":" + license).getBytes(StandardCharsets.UTF_8));
             request.uri(URI.create(String.format(DOWNLOAD_URL, id))).header("Authorization", "Basic " + credentials);
         }
-        HttpResponse<InputStream> response = HTTP_CLIENT.send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
+        HttpResponse<Path> response = WebRequest.send(HTTP_CLIENT, request.build(), HttpResponse.BodyHandlers.ofFile(target), DOWNLOAD_TIMEOUT);
         int status = response.statusCode();
         if (status >= 300 && status < 400) {
-            response.body().close();
             String location = response.headers().firstValue("Location")
                                   .orElseThrow(() -> new IOException("Redirect without a location"));
-            response = HTTP_CLIENT.send(HttpRequest.newBuilder(URI.create(location)).timeout(Duration.ofMinutes(5L)).build(),
-                HttpResponse.BodyHandlers.ofInputStream());
+            response = WebRequest.send(HTTP_CLIENT, HttpRequest.newBuilder(URI.create(location)).build(),
+                HttpResponse.BodyHandlers.ofFile(target, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING),
+                DOWNLOAD_TIMEOUT);
             status = response.statusCode();
         }
         if (status != 200) {
-            response.body().close();
             throw new IOException("Bad status code (" + status + ") returned");
         }
-        return response.body();
     }
     
     private static void close(DatabaseReader reader) {

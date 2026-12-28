@@ -5,12 +5,16 @@ import lombok.*;
 import me.braydon.antivpn.AntiVPN;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URI;
+import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * @author Braydon
@@ -70,18 +74,6 @@ public class WebRequest {
     }
     
     /**
-     * Send this request and get an
-     * input stream as the response.
-     *
-     * @return the response input stream
-     * @see InputStream for input stream
-     */
-    @NonNull
-    public InputStream sendAsInputStream() throws IOException, InterruptedException {
-        return send(HttpResponse.BodyHandlers.ofInputStream());
-    }
-    
-    /**
      * Send this request.
      *
      * @param bodyHandler the body handler
@@ -103,13 +95,41 @@ public class WebRequest {
         for (Map.Entry<String, String> entry : headers.entrySet()) { // Adding headers
             requestBuilder.header(entry.getKey(), entry.getValue());
         }
-        HttpResponse<T> response = AntiVPN.HTTP_CLIENT.send(requestBuilder.build(), bodyHandler);
+        HttpResponse<T> response = send(AntiVPN.HTTP_CLIENT, requestBuilder.build(), bodyHandler, timeout);
         if (response.statusCode() != 200) { // If the status code is not 200
-            if (response.body() instanceof InputStream inputStream) {
-                inputStream.close();
-            }
             throw new IOException(String.format("Bad status code (%s) returned from %s", response.statusCode(), url));
         }
         return response.body();
+    }
+    
+    /**
+     * Send the given request, giving up if the whole response hasn't arrived in time.
+     * <p>
+     * {@link HttpRequest.Builder#timeout(Duration)} only covers the wait for the response
+     * headers, so a body that stops part way through would block forever.
+     * </p>
+     *
+     * @param client      the client to send with
+     * @param request     the request
+     * @param bodyHandler the body handler, which must read the whole body
+     * @param timeout     how long the whole exchange can take
+     * @param <T>         the type of the response body
+     * @return the response
+     * @throws IOException if the request fails or takes too long
+     */
+    @NonNull
+    public static <T> HttpResponse<T> send(@NonNull HttpClient client, @NonNull HttpRequest request,
+                                           @NonNull HttpResponse.BodyHandler<T> bodyHandler,
+                                           @NonNull Duration timeout) throws IOException, InterruptedException {
+        CompletableFuture<HttpResponse<T>> response = client.sendAsync(request, bodyHandler);
+        try {
+            return response.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException ex) {
+            throw new IOException(String.format("Response took longer than %ss", timeout.toSeconds()), ex);
+        } catch (ExecutionException ex) {
+            throw new IOException(ex.getCause() == null ? ex.toString() : ex.getCause().toString(), ex);
+        } finally {
+            response.cancel(true); // Does nothing if it already completed
+        }
     }
 }
