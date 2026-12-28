@@ -5,6 +5,7 @@ import me.braydon.antivpn.common.IPUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.TaskScheduler;
 
@@ -17,6 +18,9 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class DetectionServiceTest {
     @TempDir Path snapshotDirectory;
@@ -24,6 +28,7 @@ class DetectionServiceTest {
     private DetectionProperties properties;
     private FakeSource vpn;
     private FakeSource rotating;
+    private FakeSource slow;
     
     @BeforeEach
     void setUp() {
@@ -97,6 +102,41 @@ class DetectionServiceTest {
     }
     
     @Test
+    void acceptsAShrunkListOnceTheOldDataIsStale() {
+        DetectionService service = service();
+        service.apply("fake-vpn", List.of("45.0.0.1", "45.0.0.2", "45.0.0.3", "45.0.0.4"), Instant.now().minus(Duration.ofDays(30L)));
+        
+        assertThat(service.apply("fake-vpn", List.of("45.0.0.1"), Instant.now())).isTrue();
+        
+        assertThat(service.lookup(ip("45.0.0.1"), null)).hasSize(1);
+        assertThat(service.lookup(ip("45.0.0.2"), null)).isEmpty();
+    }
+    
+    @Test
+    void retriesFailedRefreshesSooner() {
+        properties.setSchedulingEnabled(true);
+        slow = new FakeSource("fake-slow", Category.VPN, null, List.of("45.2.2.2"), Duration.ofHours(24L));
+        slow.failure = new IllegalStateException("upstream is down");
+        TaskScheduler taskScheduler = mock(TaskScheduler.class);
+        @SuppressWarnings("unchecked")
+        ObjectProvider<TaskScheduler> scheduler = mock(ObjectProvider.class);
+        when(scheduler.getObject()).thenReturn(taskScheduler);
+        new DetectionService(List.of(slow), properties, new SnapshotStore(properties), new HostingAsns(Map.of()), scheduler).initialize();
+        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+        ArgumentCaptor<Instant> start = ArgumentCaptor.forClass(Instant.class);
+        
+        verify(taskScheduler).schedule(task.capture(), start.capture());
+        task.getValue().run();
+        verify(taskScheduler, times(2)).schedule(task.capture(), start.capture());
+        assertThat(start.getValue()).isBefore(Instant.now().plus(Duration.ofHours(1L)));
+        
+        slow.failure = null;
+        task.getValue().run();
+        verify(taskScheduler, times(3)).schedule(task.capture(), start.capture());
+        assertThat(start.getValue()).isAfter(Instant.now().plus(Duration.ofHours(23L)));
+    }
+    
+    @Test
     void ignoresStaleSources() {
         DetectionService service = service();
         service.apply("fake-vpn", List.of("198.51.99.0/24"), Instant.now().minus(Duration.ofDays(30L)));
@@ -153,7 +193,15 @@ class DetectionServiceTest {
         private RuntimeException failure;
         
         FakeSource(String id, Category category, Duration retention, List<String> entries) {
-            super(id, id, category, Confidence.CONFIRMED, Duration.ofHours(1L));
+            this(id, category, retention, entries, Duration.ofHours(1L));
+        }
+        
+        FakeSource(String id, Category category, Duration retention, List<String> entries, Duration refreshInterval) {
+            this(id, category, Confidence.CONFIRMED, retention, entries, refreshInterval);
+        }
+        
+        FakeSource(String id, Category category, Confidence confidence, Duration retention, List<String> entries, Duration refreshInterval) {
+            super(id, id, category, confidence, refreshInterval);
             this.retention = retention;
             this.entries = entries;
         }

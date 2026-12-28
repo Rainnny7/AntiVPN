@@ -66,10 +66,12 @@ Bad upstream data is the main cause of false positives, so every refresh goes th
   dropped. If more than 1% of a refresh is like that, the whole refresh is rejected.
 - A refresh with fewer than half the entries of the previous one is rejected, as that's almost always an error page or a
   truncated download.
-- A rejected or failed refresh keeps the last good data. Each source's last good copy is saved to
-  `data/sources/<id>.txt`, so a restart doesn't depend on upstream being reachable.
+- A list made of several files is rejected if any one of them comes back empty.
+- A rejected or failed refresh keeps the last good data, and is tried again after 15 minutes. Each source's last good
+  copy is saved to `data/sources/<id>.txt`, so a restart doesn't depend on upstream being reachable.
 - A source whose data is older than 3 refresh intervals (and at least 24 hours) is **stale** and ignored for lookups,
-  rather than answering with outdated data. `/stats` shows each source's state and last error.
+  rather than answering with outdated data. The "fewer than half" check doesn't apply to it any more, so a list that
+  really did shrink recovers. `/stats` shows each source's state and last error.
 
 ### The verdict
 

@@ -83,8 +83,10 @@ public final class MetricService {
             Map<String, Integer> counts = new LinkedHashMap<>();
             DetectionService service = detectionService.getIfAvailable();
             if (service != null) {
+                Instant now = Instant.now();
                 for (SourceState state : service.getStates()) {
-                    counts.put(state.getSource().getName(), state.getIndex().size());
+                    // Stale sources are ignored for lookups, so don't report them as working
+                    counts.put(state.getSource().getName(), service.isStale(state, now) ? 0 : state.getIndex().size());
                 }
             }
             return counts;

@@ -10,6 +10,7 @@ import me.braydon.antivpn.detection.Confidence;
 import me.braydon.antivpn.detection.DetectionSource;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,7 +39,11 @@ public final class SpamhausDropSource extends DetectionSource {
     public List<String> fetch() throws Exception {
         List<String> entries = new ArrayList<>();
         for (String endpoint : ENDPOINTS) {
-            entries.addAll(parse(WebRequest.builder().url(endpoint).build().sendAsString()));
+            List<String> parsed = parse(WebRequest.builder().url(endpoint).build().sendAsString());
+            if (parsed.isEmpty()) { // The other list could hide this from the shrink check
+                throw new IOException("No entries returned from " + endpoint);
+            }
+            entries.addAll(parsed);
         }
         return entries;
     }

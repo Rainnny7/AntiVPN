@@ -25,6 +25,11 @@ import java.util.concurrent.atomic.AtomicLong;
 @Service
 @Slf4j(topic = "Detection")
 public class DetectionService {
+    /**
+     * How long to wait before trying a failed refresh again.
+     */
+    private static final Duration RETRY_DELAY = Duration.ofMinutes(15L);
+    
     @NonNull private final DetectionProperties properties;
     @NonNull private final SnapshotStore snapshots;
     @NonNull private final HostingAsns hostingAsns;
@@ -41,9 +46,9 @@ public class DetectionService {
     @NonNull private final AtomicLong generation = new AtomicLong();
     
     /**
-     * The ids of the sources that were active at the last staleness check.
+     * The ids of the sources that were active at the last staleness check, null before the first one.
      */
-    @NonNull private volatile Set<String> activeSources = Set.of();
+    private volatile Set<String> activeSources;
     
     public DetectionService(@NonNull List<DetectionSource> sources, @NonNull DetectionProperties properties,
                             @NonNull SnapshotStore snapshots, @NonNull HostingAsns hostingAsns,
@@ -83,7 +88,7 @@ public class DetectionService {
             
             // Spread out the initial fetches so we don't hit everything at once
             Instant start = due.isBefore(now) ? now.plusSeconds(2L * index++) : due;
-            taskScheduler.scheduleWithFixedDelay(() -> refresh(source.getId()), start, source.getRefreshInterval());
+            scheduleRefresh(taskScheduler, source, start);
             log.info("Scheduled {} every {}, next refresh at {}", source.getId(), source.getRefreshInterval(), start);
         }
     }
@@ -124,7 +129,9 @@ public class DetectionService {
     public boolean apply(@NonNull String sourceId, @NonNull List<String> entries, @NonNull Instant now) {
         SourceState state = getState(sourceId);
         DetectionSource source = state.getSource();
-        SourceGuard.Result result = SourceGuard.check(entries, state.getLastFetchCount(),
+        // Stale data is already ignored, so holding on to it would only leave the source empty for good
+        int previousCount = isStale(state, now) ? 0 : state.getLastFetchCount();
+        SourceGuard.Result result = SourceGuard.check(entries, previousCount,
             properties.getMinRetainedRatio(), properties.getMaxUnsafeRatio());
         if (!result.unsafe().isEmpty()) {
             log.warn("Dropped {} unsafe entries from {}, e.g. {}", result.unsafe().size(), sourceId,
@@ -267,6 +274,25 @@ public class DetectionService {
     @NonNull
     public Optional<SourceState> findState(@NonNull String sourceId) {
         return Optional.ofNullable(states.get(sourceId));
+    }
+    
+    /**
+     * Refresh the given source at the given time, and keep doing so.
+     * <p>
+     * Failed refreshes are tried again sooner than the refresh interval.
+     * </p>
+     */
+    private void scheduleRefresh(@NonNull TaskScheduler taskScheduler, @NonNull DetectionSource source, @NonNull Instant start) {
+        taskScheduler.schedule(() -> {
+            Duration delay = source.getRefreshInterval().compareTo(RETRY_DELAY) < 0 ? source.getRefreshInterval() : RETRY_DELAY;
+            try {
+                if (refresh(source.getId())) {
+                    delay = source.getRefreshInterval();
+                }
+            } finally {
+                scheduleRefresh(taskScheduler, source, Instant.now().plus(delay));
+            }
+        }, start);
     }
     
     @NonNull

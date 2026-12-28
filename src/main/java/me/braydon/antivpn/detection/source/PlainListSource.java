@@ -6,6 +6,7 @@ import me.braydon.antivpn.detection.Category;
 import me.braydon.antivpn.detection.Confidence;
 import me.braydon.antivpn.detection.DetectionSource;
 
+import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +29,11 @@ public abstract class PlainListSource extends DetectionSource {
     public List<String> fetch() throws Exception {
         List<String> entries = new ArrayList<>();
         for (String url : urls) {
-            entries.addAll(parse(WebRequest.builder().url(url).build().sendAsString()));
+            List<String> parsed = parse(WebRequest.builder().url(url).build().sendAsString());
+            if (parsed.isEmpty()) { // The other lists could hide this from the shrink check
+                throw new IOException("No entries returned from " + url);
+            }
+            entries.addAll(parsed);
         }
         return entries;
     }
