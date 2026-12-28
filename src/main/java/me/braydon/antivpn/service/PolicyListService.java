@@ -9,6 +9,8 @@ import me.braydon.antivpn.common.IpRangeIndex;
 import me.braydon.antivpn.exception.impl.APIException;
 import me.braydon.antivpn.model.Allowlist;
 import me.braydon.antivpn.model.Blacklist;
+import me.braydon.antivpn.model.ListAction;
+import me.braydon.antivpn.model.ListChange;
 import me.braydon.antivpn.repository.AllowlistRepository;
 import me.braydon.antivpn.repository.BlacklistRepository;
 import org.springframework.http.HttpStatus;
@@ -108,41 +110,43 @@ public class PolicyListService {
     }
     
     /**
-     * Add the given entry to a blacklist if it's
-     * not on it, otherwise remove it.
+     * Add, remove or toggle the given entry of a blacklist.
      *
-     * @param type  the type of blacklist
-     * @param entry the entry
-     * @return true if the entry was added, false if it was removed
+     * @param type   the type of blacklist
+     * @param entry  the entry
+     * @param action what to do with the entry
+     * @return what changed
      * @throws APIException if the entry is invalid
      */
-    public synchronized boolean toggleBlacklist(@NonNull Blacklist.BlacklistType type, @NonNull String entry) {
-        String normalized = switch (type) {
-            case ASN -> String.valueOf(parseAsn(entry).orElseThrow(() -> invalid("Invalid ASN: " + entry)));
-            case COUNTRY -> requireNotBlank(entry);
-        };
+    public synchronized ListChange modifyBlacklist(@NonNull Blacklist.BlacklistType type, @NonNull String entry, @NonNull ListAction action) {
         Blacklist blacklist = blacklistRepository.findByType(type);
         if (blacklist == null) {
             blacklist = new Blacklist();
             blacklist.setType(type);
             blacklist.setEntries(new HashSet<>());
         }
-        boolean added = toggle(blacklist.getEntries(), normalized);
-        blacklistRepository.save(blacklist);
-        reload();
-        return added;
+        Set<String> entries = blacklist.getEntries();
+        ListChange change = switch (type) {
+            case ASN -> modify(entries, String.valueOf(parseAsn(entry).orElseThrow(() -> invalid("Invalid ASN: " + entry))), action);
+            case COUNTRY -> modify(entries, requireNotBlank(entry), action);
+        };
+        if (change == ListChange.ADDED || change == ListChange.REMOVED) {
+            blacklistRepository.save(blacklist);
+            reload();
+        }
+        return change;
     }
     
     /**
-     * Add the given entry to an allowlist if it's
-     * not on it, otherwise remove it.
+     * Add, remove or toggle the given entry of an allowlist.
      *
-     * @param type  the type of allowlist
-     * @param entry the entry
-     * @return true if the entry was added, false if it was removed
+     * @param type   the type of allowlist
+     * @param entry  the entry
+     * @param action what to do with the entry
+     * @return what changed
      * @throws APIException if the entry is invalid
      */
-    public synchronized boolean toggleAllowlist(@NonNull Allowlist.AllowlistType type, @NonNull String entry) {
+    public synchronized ListChange modifyAllowlist(@NonNull Allowlist.AllowlistType type, @NonNull String entry, @NonNull ListAction action) {
         String normalized = switch (type) {
             case IP_RANGE -> {
                 IPAddress address = IPUtils.parse(entry).orElseThrow(() -> invalid("Invalid IP address or CIDR block: " + entry));
@@ -156,10 +160,12 @@ public class PolicyListService {
             allowlist.setType(type);
             allowlist.setEntries(new HashSet<>());
         }
-        boolean added = toggle(allowlist.getEntries(), normalized);
-        allowlistRepository.save(allowlist);
-        reload();
-        return added;
+        ListChange change = modify(allowlist.getEntries(), normalized, action);
+        if (change == ListChange.ADDED || change == ListChange.REMOVED) {
+            allowlistRepository.save(allowlist);
+            reload();
+        }
+        return change;
     }
     
     /**
@@ -211,12 +217,19 @@ public class PolicyListService {
         }
     }
     
-    private static boolean toggle(@NonNull Set<String> entries, @NonNull String entry) {
+    @NonNull
+    private static ListChange modify(@NonNull Set<String> entries, @NonNull String entry, @NonNull ListAction action) {
+        if (action == ListAction.ADD) {
+            return entries.add(entry) ? ListChange.ADDED : ListChange.ALREADY_LISTED;
+        }
         if (entries.remove(entry)) {
-            return false;
+            return ListChange.REMOVED;
+        }
+        if (action == ListAction.REMOVE) {
+            return ListChange.NOT_LISTED;
         }
         entries.add(entry);
-        return true;
+        return ListChange.ADDED;
     }
     
     @NonNull

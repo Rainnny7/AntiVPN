@@ -4,6 +4,8 @@ import me.braydon.antivpn.common.IPUtils;
 import me.braydon.antivpn.exception.impl.APIException;
 import me.braydon.antivpn.model.Allowlist;
 import me.braydon.antivpn.model.Blacklist;
+import me.braydon.antivpn.model.ListAction;
+import me.braydon.antivpn.model.ListChange;
 import me.braydon.antivpn.repository.AllowlistRepository;
 import me.braydon.antivpn.repository.BlacklistRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,17 +69,17 @@ class PolicyListServiceTest {
     
     @Test
     void togglesAsnBlacklist() {
-        assertThat(service.toggleBlacklist(Blacklist.BlacklistType.ASN, "AS14061")).isTrue();
+        assertThat(service.modifyBlacklist(Blacklist.BlacklistType.ASN, "AS14061", ListAction.TOGGLE)).isEqualTo(ListChange.ADDED);
         assertThat(service.getBlacklists(14061L, null, null)).containsExactly(Blacklist.BlacklistType.ASN);
         
-        assertThat(service.toggleBlacklist(Blacklist.BlacklistType.ASN, "14061")).isFalse();
+        assertThat(service.modifyBlacklist(Blacklist.BlacklistType.ASN, "14061", ListAction.TOGGLE)).isEqualTo(ListChange.REMOVED);
         assertThat(service.getBlacklists(14061L, null, null)).isEmpty();
     }
     
     @Test
     void matchesCountriesByCodeOrName() {
-        service.toggleBlacklist(Blacklist.BlacklistType.COUNTRY, "GB");
-        service.toggleBlacklist(Blacklist.BlacklistType.COUNTRY, "Sweden");
+        service.modifyBlacklist(Blacklist.BlacklistType.COUNTRY, "GB", ListAction.TOGGLE);
+        service.modifyBlacklist(Blacklist.BlacklistType.COUNTRY, "Sweden", ListAction.TOGGLE);
         
         assertThat(service.getBlacklists(null, "gb", "United Kingdom")).containsExactly(Blacklist.BlacklistType.COUNTRY);
         assertThat(service.getBlacklists(null, "SE", "sweden")).containsExactly(Blacklist.BlacklistType.COUNTRY);
@@ -86,17 +88,28 @@ class PolicyListServiceTest {
     }
     
     @Test
+    void addingOrRemovingTwiceChangesNothing() {
+        assertThat(service.modifyBlacklist(Blacklist.BlacklistType.ASN, "AS14061", ListAction.ADD)).isEqualTo(ListChange.ADDED);
+        assertThat(service.modifyBlacklist(Blacklist.BlacklistType.ASN, "14061", ListAction.ADD)).isEqualTo(ListChange.ALREADY_LISTED);
+        assertThat(service.getBlacklists(14061L, null, null)).containsExactly(Blacklist.BlacklistType.ASN);
+        
+        assertThat(service.modifyBlacklist(Blacklist.BlacklistType.ASN, "14061", ListAction.REMOVE)).isEqualTo(ListChange.REMOVED);
+        assertThat(service.modifyBlacklist(Blacklist.BlacklistType.ASN, "14061", ListAction.REMOVE)).isEqualTo(ListChange.NOT_LISTED);
+        assertThat(service.getBlacklists(14061L, null, null)).isEmpty();
+    }
+    
+    @Test
     void rejectsInvalidEntries() {
-        assertThatThrownBy(() -> service.toggleBlacklist(Blacklist.BlacklistType.ASN, "nope")).isInstanceOf(APIException.class);
-        assertThatThrownBy(() -> service.toggleBlacklist(Blacklist.BlacklistType.COUNTRY, " ")).isInstanceOf(APIException.class);
-        assertThatThrownBy(() -> service.toggleAllowlist(Allowlist.AllowlistType.IP_RANGE, "999.0.0.0/8")).isInstanceOf(APIException.class);
-        assertThatThrownBy(() -> service.toggleAllowlist(Allowlist.AllowlistType.ASN, "AS0")).isInstanceOf(APIException.class);
+        assertThatThrownBy(() -> service.modifyBlacklist(Blacklist.BlacklistType.ASN, "nope", ListAction.TOGGLE)).isInstanceOf(APIException.class);
+        assertThatThrownBy(() -> service.modifyBlacklist(Blacklist.BlacklistType.COUNTRY, " ", ListAction.TOGGLE)).isInstanceOf(APIException.class);
+        assertThatThrownBy(() -> service.modifyAllowlist(Allowlist.AllowlistType.IP_RANGE, "999.0.0.0/8", ListAction.TOGGLE)).isInstanceOf(APIException.class);
+        assertThatThrownBy(() -> service.modifyAllowlist(Allowlist.AllowlistType.ASN, "AS0", ListAction.TOGGLE)).isInstanceOf(APIException.class);
     }
     
     @Test
     void allowlistsRangesAndAsns() {
-        service.toggleAllowlist(Allowlist.AllowlistType.IP_RANGE, "89.35.28.0/24");
-        service.toggleAllowlist(Allowlist.AllowlistType.ASN, "AS1221");
+        service.modifyAllowlist(Allowlist.AllowlistType.IP_RANGE, "89.35.28.0/24", ListAction.TOGGLE);
+        service.modifyAllowlist(Allowlist.AllowlistType.ASN, "AS1221", ListAction.TOGGLE);
         
         assertThat(service.isAllowlisted(IPUtils.parseAddress("89.35.28.131").orElseThrow(), null)).isTrue();
         assertThat(service.isAllowlisted(IPUtils.parseAddress("89.35.29.1").orElseThrow(), null)).isFalse();
@@ -106,7 +119,7 @@ class PolicyListServiceTest {
     
     @Test
     void normalizesAllowlistedRanges() {
-        service.toggleAllowlist(Allowlist.AllowlistType.IP_RANGE, "89.35.28.77/24");
+        service.modifyAllowlist(Allowlist.AllowlistType.IP_RANGE, "89.35.28.77/24", ListAction.TOGGLE);
         
         assertThat(allowlists.getFirst().getEntries()).containsExactly("89.35.28.0/24");
     }
@@ -115,7 +128,7 @@ class PolicyListServiceTest {
     void bumpsTheVersionOnChanges() {
         long before = service.getVersion();
         
-        service.toggleBlacklist(Blacklist.BlacklistType.COUNTRY, "GB");
+        service.modifyBlacklist(Blacklist.BlacklistType.COUNTRY, "GB", ListAction.TOGGLE);
         
         assertThat(service.getVersion()).isGreaterThan(before);
     }

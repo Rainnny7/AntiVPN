@@ -13,6 +13,8 @@ import me.braydon.antivpn.metric.impl.DatabaseTracker;
 import me.braydon.antivpn.metric.impl.RequestTracker;
 import me.braydon.antivpn.model.APIKey;
 import me.braydon.antivpn.model.AddressData;
+import me.braydon.antivpn.model.ListAction;
+import me.braydon.antivpn.model.ListChange;
 import me.braydon.antivpn.repository.APIKeyRepository;
 import me.braydon.antivpn.service.AddressService;
 import me.braydon.antivpn.service.PolicyListService;
@@ -215,10 +217,14 @@ class ControllerSecurityTest {
         mvc.perform(post("/allowlist/modify").param("type", "ASN").param("entry", "AS1221").header("X-API-Key", BASIC_KEY))
             .andExpect(status().isForbidden());
         
-        when(policyListService.toggleAllowlist(any(), eq("AS1221"))).thenReturn(true);
+        when(policyListService.modifyAllowlist(any(), eq("AS1221"), eq(ListAction.TOGGLE))).thenReturn(ListChange.ADDED);
+        when(policyListService.modifyAllowlist(any(), eq("AS1221"), eq(ListAction.ADD))).thenReturn(ListChange.ALREADY_LISTED);
         mvc.perform(post("/allowlist/modify").param("type", "ASN").param("entry", "AS1221").header("X-API-Key", FULL_KEY))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.message").value("Entry 'AS1221' was added"));
+        mvc.perform(post("/allowlist/modify").param("type", "ASN").param("entry", "AS1221").param("action", "add").header("X-API-Key", FULL_KEY))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.message").value("Entry 'AS1221' is already listed"));
     }
     
     @Test
