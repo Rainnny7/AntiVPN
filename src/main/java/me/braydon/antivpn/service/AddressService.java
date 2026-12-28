@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
@@ -45,6 +46,12 @@ public class AddressService {
     private static final Pattern DOMAIN_PATTERN = Pattern.compile(
         "^(?=.{1,253}$)(?:(?!-)[a-z0-9-]{1,63}(?<!-)\\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$"
     );
+    
+    /**
+     * Part of every cached lookup's generation, as the counters it's made
+     * of start over on a restart while Redis keeps the lookups.
+     */
+    private static final String BOOT_ID = UUID.randomUUID().toString();
     
     @NonNull private final MetricService metrics;
     @NonNull private final AddressCacheRepository addressCacheRepository;
@@ -84,7 +91,7 @@ public class AddressService {
                 throw new APIException(HttpStatus.BAD_REQUEST, "Cannot lookup private or reserved IP ranges");
             }
             String ip = address.toCanonicalString();
-            String generation = detectionService.getGeneration() + ":" + policyListService.getVersion();
+            String generation = BOOT_ID + ":" + detectionService.getGeneration() + ":" + policyListService.getVersion();
             
             // Handle the cache
             if (!ignoreCache) {
