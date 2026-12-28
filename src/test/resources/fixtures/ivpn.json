@@ -1,0 +1,24 @@
+{
+  "wireguard": [
+    {
+      "gateway": "ar.wg.ivpn.net",
+      "hosts": [
+        {
+          "hostname": "ar1.wg.ivpn.net",
+          "host": "149.22.83.100"
+        }
+      ]
+    }
+  ],
+  "openvpn": [
+    {
+      "gateway": "ar.gw.ivpn.net",
+      "hosts": [
+        {
+          "hostname": "ar1.gw.ivpn.net",
+          "host": "149.22.83.97"
+        }
+      ]
+    }
+  ]
+}

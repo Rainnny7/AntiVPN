@@ -1,0 +1,16 @@
+{
+  "servers": [
+    {
+      "hostname": "hkg-006.vpn.privado.io",
+      "ip": "85.12.5.56"
+    },
+    {
+      "hostname": "bom-007.vpn.privado.io",
+      "ip": "91.148.246.64"
+    },
+    {
+      "hostname": "bom-008.vpn.privado.io",
+      "ip": "91.148.246.73"
+    }
+  ]
+}

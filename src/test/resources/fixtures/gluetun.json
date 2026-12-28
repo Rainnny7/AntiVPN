@@ -1,0 +1,24 @@
+{
+  "expressvpn": {
+    "version": 1,
+    "servers": [
+      {
+        "hostname": "albania-ca-version-2.expressnetw.com"
+      },
+      {
+        "hostname": "algeria-ca-version-2.expressnetw.com"
+      }
+    ]
+  },
+  "cyberghost": {
+    "version": 1,
+    "servers": [
+      {
+        "hostname": "87-1-al.cg-dialup.net"
+      },
+      {
+        "hostname": "97-1-al.cg-dialup.net"
+      }
+    ]
+  }
+}

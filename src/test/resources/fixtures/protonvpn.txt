@@ -1,0 +1,9 @@
+#
+# protonvpn_ips.txt
+# https://github.com/tn3w/ProtonVPN-IPs
+#
+# Exit IPs ProtonVPN advertises, the address a site sees.
+#
+2.58.241.66
+5.253.204.162
+23.109.47.201

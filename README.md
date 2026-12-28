@@ -44,6 +44,17 @@ category (what a match means) and a confidence (how sure we are).
 | `pia`                  | VPN      | Confirmed  | 1h      | [PIA server list](https://serverlist.piaservers.net/vpninfo/servers/v6)                       |
 | `mullvad`              | VPN      | Confirmed  | 6h      | [Mullvad relay API](https://api.mullvad.net/www/relays/all/) (active relays, bridges excluded) |
 | `surfshark`            | VPN      | Confirmed  | 1h      | Surfshark cluster hostnames, resolved over DNS and kept for 14 days                           |
+| `ipvanish`             | VPN      | Confirmed  | 24h     | [IPVanish OpenVPN configs](https://configs.ipvanish.com/openvpn/v2.6.0-0/configs.zip), resolved over DNS and kept for 14 days |
+| `airvpn`               | VPN      | Confirmed  | 6h      | [AirVPN status API](https://airvpn.org/api/status/), plus exit hostnames resolved over DNS and kept for 14 days |
+| `windscribe`           | VPN      | Confirmed  | 6h      | [Windscribe server list](https://assets.windscribe.com/serverlist/mob-v2/1/1)                 |
+| `expressvpn`           | VPN      | Confirmed  | 6h      | [Gluetun's](https://github.com/qdm12/gluetun) frozen hostname list (v3.41.1), resolved over DNS and kept for 14 days |
+| `cyberghost`           | VPN      | Confirmed  | 6h      | [Gluetun's](https://github.com/qdm12/gluetun) frozen hostname list (v3.41.1), resolved over DNS and kept for 14 days |
+| `protonvpn`            | VPN      | Confirmed  | 6h      | [tn3w/ProtonVPN-IPs](https://github.com/tn3w/ProtonVPN-IPs) exit and entry lists              |
+| `privadovpn`           | VPN      | Confirmed  | 12h     | [PrivadoVPN server list](https://privadovpn.com/apps/servers_export.json)                     |
+| `ivpn`                 | VPN      | Confirmed  | 12h     | [IVPN server API](https://api.ivpn.net/v5/servers.json)                                       |
+| `ovpn`                 | VPN      | Confirmed  | 24h     | [Joe12387/open-source-vpn-ip-lists](https://github.com/Joe12387/open-source-vpn-ip-lists) OVPN list |
+| `privatevpn`           | VPN      | Confirmed  | 12h     | [PrivateVPN server list](https://privatevpn.com/serverlist/) hostnames, resolved over DNS and kept for 14 days |
+| `vyprvpn`              | VPN      | Confirmed  | 12h     | [VyprVPN server addresses](https://support.vyprvpn.com/hc/en-us/articles/360037728912-What-are-the-VyprVPN-server-addresses), resolved over DNS and kept for 14 days |
 | `x4b-vpn`              | VPN      | Likely     | 24h     | [X4BNet lists_vpn](https://github.com/X4BNet/lists_vpn) VPN list                              |
 | `tor`                  | Tor      | Confirmed  | 1h      | [Tor bulk exit list](https://check.torproject.org/torbulkexitlist)                            |
 | `spamhaus-drop`        | Abuse    | Confirmed  | 12h     | [Spamhaus DROP](https://www.spamhaus.org/blocklists/do-not-route-or-peer/) (IPv4 and IPv6)    |
