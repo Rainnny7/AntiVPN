@@ -107,6 +107,10 @@ VPS providers, and networks that mostly carry VPN exits, such as M247 and Dataca
 networks that also carry consumer traffic, such as Google (15169), Microsoft (8075), Cloudflare (13335, WARP), Akamai,
 Fastly and Cogent. Add your own with `detection.extra-hosting-asns`.
 
+[`shared-asns.txt`](src/main/resources/shared-asns.txt) lists networks the X4BNet VPN list includes even though ordinary
+people connect from them, such as a home internet provider with "VPN" in its name, company gateways, and the networks
+iCloud Private Relay leaves from. An X4BNet VPN match is ignored on those. A VPN provider's own list still counts.
+
 ## API
 
 Every route except `/amiusingavpn` and `/actuator/health` needs an API key in the `X-API-Key` header (configurable with

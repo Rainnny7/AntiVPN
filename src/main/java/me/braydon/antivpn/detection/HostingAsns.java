@@ -24,7 +24,7 @@ import java.util.*;
 @Component
 @Slf4j(topic = "Hosting ASNs")
 public class HostingAsns {
-    private static final String RESOURCE = "hosting-asns.txt";
+    static final String RESOURCE = "hosting-asns.txt";
     
     /**
      * The hosting ASNs mapped to the name of their network.
@@ -33,7 +33,7 @@ public class HostingAsns {
     
     @Autowired
     public HostingAsns(@NonNull DetectionProperties properties) throws IOException {
-        Map<Long, String> asns = new HashMap<>(load());
+        Map<Long, String> asns = new HashMap<>(load(RESOURCE));
         for (Long extra : properties.getExtraHostingAsns()) {
             asns.putIfAbsent(extra, "Configured hosting ASN");
         }
@@ -57,17 +57,17 @@ public class HostingAsns {
     }
     
     /**
-     * Parse the bundled list.
+     * Parse a bundled list of ASNs.
      * <p>
      * Each line is {@code <asn> # <name>}, blank lines
      * and lines starting with {@code #} are ignored.
      * </p>
      */
     @NonNull
-    static Map<Long, String> load() throws IOException {
+    static Map<Long, String> load(@NonNull String resource) throws IOException {
         Map<Long, String> asns = new LinkedHashMap<>();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-            new ClassPathResource(RESOURCE).getInputStream(), StandardCharsets.UTF_8))) {
+            new ClassPathResource(resource).getInputStream(), StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 line = line.trim();

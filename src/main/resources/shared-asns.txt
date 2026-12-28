@@ -1,0 +1,24 @@
+# Networks that third-party VPN lists include, but that ordinary people connect from.
+# A likely-VPN match is ignored on these, a VPN provider's own list still counts.
+#
+# Format: <asn> # <name>
+
+# iCloud Private Relay leaves from these, so Apple users aren't flagged while Apple's own list is missing
+13335 # Cloudflare
+20940 # Akamai
+36183 # Akamai
+54113 # Fastly
+
+# Internet providers and transit
+46868 # VPNet (Puerto Rico)
+134605 # Comserv (Papua New Guinea)
+135636 # Rackh Lintas Asia (Indonesia)
+174 # Cogent
+3257 # GTT
+
+# Companies and schools whose staff share an address
+398391 # Check Point SASE
+135835 # SVP National Police Academy
+18748 # Delta
+22947 # Interac
+131903 # Nomura Research

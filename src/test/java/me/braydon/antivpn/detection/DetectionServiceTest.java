@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -43,7 +44,7 @@ class DetectionServiceTest {
         @SuppressWarnings("unchecked")
         ObjectProvider<TaskScheduler> scheduler = mock(ObjectProvider.class);
         DetectionService service = new DetectionService(List.of(vpn, rotating), properties, new SnapshotStore(properties),
-            new HostingAsns(Map.of(14061L, "DigitalOcean")), scheduler);
+            new HostingAsns(Map.of(14061L, "DigitalOcean")), new SharedAsns(Set.of(46868L)), scheduler);
         service.initialize();
         return service;
     }
@@ -72,6 +73,21 @@ class DetectionServiceTest {
         assertThat(service.lookup(ip("45.55.1.1"), 14061L))
             .containsExactly(new Detection("hosting-asn", "DigitalOcean", Category.HOSTING, Confidence.LIKELY, "AS14061"));
         assertThat(service.lookup(ip("45.55.1.1"), 7018L)).isEmpty();
+    }
+    
+    @Test
+    void ignoresLikelyVpnMatchesOnSharedNetworks() throws Exception {
+        vpn = new FakeSource("fake-list", Category.VPN, Confidence.LIKELY, null, List.of("198.51.99.0/24"), Duration.ofHours(1L));
+        rotating = new FakeSource("fake-provider", Category.VPN, null, List.of("198.51.99.8"));
+        DetectionService service = service();
+        service.refresh("fake-list");
+        service.refresh("fake-provider");
+        
+        assertThat(service.lookup(ip("198.51.99.7"), 46868L)).isEmpty();
+        assertThat(service.lookup(ip("198.51.99.7"), 9009L)).hasSize(1);
+        assertThat(service.lookup(ip("198.51.99.7"), null)).hasSize(1);
+        assertThat(service.lookup(ip("198.51.99.8"), 46868L)).extracting(Detection::source).containsExactly("fake-provider");
+        assertThat(new SharedAsns().contains(36183L)).isTrue(); // The bundled list
     }
     
     @Test
@@ -121,7 +137,7 @@ class DetectionServiceTest {
         @SuppressWarnings("unchecked")
         ObjectProvider<TaskScheduler> scheduler = mock(ObjectProvider.class);
         when(scheduler.getObject()).thenReturn(taskScheduler);
-        new DetectionService(List.of(slow), properties, new SnapshotStore(properties), new HostingAsns(Map.of()), scheduler).initialize();
+        new DetectionService(List.of(slow), properties, new SnapshotStore(properties), new HostingAsns(Map.of()), new SharedAsns(Set.of()), scheduler).initialize();
         ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
         ArgumentCaptor<Instant> start = ArgumentCaptor.forClass(Instant.class);
         

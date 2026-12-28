@@ -33,6 +33,7 @@ public class DetectionService {
     @NonNull private final DetectionProperties properties;
     @NonNull private final SnapshotStore snapshots;
     @NonNull private final HostingAsns hostingAsns;
+    @NonNull private final SharedAsns sharedAsns;
     @NonNull private final ObjectProvider<TaskScheduler> scheduler;
     
     /**
@@ -52,10 +53,11 @@ public class DetectionService {
     
     public DetectionService(@NonNull List<DetectionSource> sources, @NonNull DetectionProperties properties,
                             @NonNull SnapshotStore snapshots, @NonNull HostingAsns hostingAsns,
-                            @NonNull ObjectProvider<TaskScheduler> scheduler) {
+                            @NonNull SharedAsns sharedAsns, @NonNull ObjectProvider<TaskScheduler> scheduler) {
         this.properties = properties;
         this.snapshots = snapshots;
         this.hostingAsns = hostingAsns;
+        this.sharedAsns = sharedAsns;
         this.scheduler = scheduler;
         for (DetectionSource source : sources) {
             if (properties.getDisabledSources().contains(source.getId())) {
@@ -185,11 +187,15 @@ public class DetectionService {
     public List<Detection> lookup(@NonNull IPAddress address, Long asn) {
         List<Detection> detections = new ArrayList<>();
         Instant now = Instant.now();
+        boolean shared = sharedAsns.contains(asn);
         for (SourceState state : states.values()) {
             if (isStale(state, now)) {
                 continue;
             }
             DetectionSource source = state.getSource();
+            if (shared && source.getCategory() == Category.VPN && source.getConfidence() == Confidence.LIKELY) {
+                continue;
+            }
             state.getIndex().find(address).ifPresent(range -> detections.add(
                 new Detection(source.getId(), source.getName(), source.getCategory(), source.getConfidence(), range)
             ));

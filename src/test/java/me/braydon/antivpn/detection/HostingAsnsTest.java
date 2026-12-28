@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class HostingAsnsTest {
     @Test
     void loadsTheBundledList() throws Exception {
-        Map<Long, String> asns = HostingAsns.load();
+        Map<Long, String> asns = HostingAsns.load(HostingAsns.RESOURCE);
         
         assertThat(asns).containsEntry(14061L, "DigitalOcean").containsKeys(16509L, 24940L, 16276L, 9009L);
     }
@@ -18,7 +18,7 @@ class HostingAsnsTest {
     @Test
     void excludesNetworksThatCarryConsumerTraffic() throws Exception {
         // Google, Microsoft, Cloudflare (WARP), Akamai and Fastly (Private Relay), Cogent, Telstra, AT&T
-        assertThat(HostingAsns.load()).doesNotContainKeys(15169L, 8075L, 13335L, 20940L, 16625L, 36183L, 54113L, 174L, 1221L, 7018L);
+        assertThat(HostingAsns.load(HostingAsns.RESOURCE)).doesNotContainKeys(15169L, 8075L, 13335L, 20940L, 16625L, 36183L, 54113L, 174L, 1221L, 7018L);
     }
     
     @Test
