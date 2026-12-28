@@ -3,6 +3,7 @@ package me.braydon.antivpn.controller;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import me.braydon.antivpn.common.AuthUtils;
+import me.braydon.antivpn.common.Countries;
 import me.braydon.antivpn.model.APIKey;
 import me.braydon.antivpn.model.Blacklist;
 import me.braydon.antivpn.model.ListAction;
@@ -48,9 +49,10 @@ public final class BlacklistController {
                                                          @RequestParam(defaultValue = "TOGGLE") @NonNull ListAction action) {
         AuthUtils.validatePermissions(APIKey.Permission.MANAGE_BLACKLIST); // Validate permissions
         ListChange change = policyListService.modifyBlacklist(type, entry, action);
+        String stored = type == Blacklist.BlacklistType.COUNTRY ? Countries.parseCode(entry).orElse(entry.trim()) : entry.trim();
         return ResponseEntity.ok(Map.of(
             "blacklist", type.name(),
-            "message", String.format("Entry '%s' %s", entry.trim(), change.getDescription())
+            "message", String.format("Entry '%s' %s", stored, change.getDescription())
         ));
     }
     

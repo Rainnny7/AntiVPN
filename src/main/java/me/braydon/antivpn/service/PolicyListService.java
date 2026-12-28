@@ -4,6 +4,7 @@ import inet.ipaddr.IPAddress;
 import jakarta.annotation.PostConstruct;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
+import me.braydon.antivpn.common.Countries;
 import me.braydon.antivpn.common.IPUtils;
 import me.braydon.antivpn.common.IpRangeIndex;
 import me.braydon.antivpn.exception.impl.APIException;
@@ -57,7 +58,13 @@ public class PolicyListService {
             for (String entry : blacklist.getEntries()) {
                 switch (blacklist.getType()) {
                     case ASN -> parseAsn(entry).ifPresent(asn -> asnBlacklist.add(String.valueOf(asn)));
-                    case COUNTRY -> countryBlacklist.add(entry.trim().toLowerCase(Locale.ROOT));
+                    case COUNTRY -> {
+                        countryBlacklist.add(entry.trim().toLowerCase(Locale.ROOT));
+                        // From before entries were checked, "UK" for example never matches
+                        if (!Countries.parseCode(entry).filter(entry::equalsIgnoreCase).isPresent()) {
+                            log.warn("Country blacklist entry '{}' isn't a country code and may match nothing, remove it and add the code", entry);
+                        }
+                    }
                 }
             }
         }
@@ -128,7 +135,7 @@ public class PolicyListService {
         Set<String> entries = blacklist.getEntries();
         ListChange change = switch (type) {
             case ASN -> modify(entries, String.valueOf(parseAsn(entry).orElseThrow(() -> invalid("Invalid ASN: " + entry))), action);
-            case COUNTRY -> modify(entries, requireNotBlank(entry), action);
+            case COUNTRY -> modifyCountries(entries, entry.trim(), action);
         };
         if (change == ListChange.ADDED || change == ListChange.REMOVED) {
             blacklistRepository.save(blacklist);
@@ -232,12 +239,32 @@ public class PolicyListService {
         return ListChange.ADDED;
     }
     
+    /**
+     * Modify countries, which are stored as their code. Older entries may still be names,
+     * so changing a country also clears out any other way it's listed.
+     */
     @NonNull
-    private static String requireNotBlank(@NonNull String entry) {
-        if (entry.isBlank()) {
-            throw invalid("Entry cannot be empty");
+    private static ListChange modifyCountries(@NonNull Set<String> entries, @NonNull String entry, @NonNull ListAction action) {
+        Optional<String> code = Countries.parseCode(entry);
+        if (code.isEmpty()) {
+            // Entries from before they were checked can still be removed
+            if (action != ListAction.ADD && entries.removeIf(entry::equalsIgnoreCase)) {
+                return ListChange.REMOVED;
+            }
+            throw invalid("Unknown country: " + entry + ", use its two letter code such as GB");
         }
-        return entry.trim();
+        if (action == ListAction.ADD && entries.contains(code.get())) {
+            return ListChange.ALREADY_LISTED;
+        }
+        boolean removed = entries.removeIf(existing -> Countries.parseCode(existing).equals(code));
+        if (action != ListAction.ADD && removed) {
+            return ListChange.REMOVED;
+        }
+        if (action == ListAction.REMOVE) {
+            return ListChange.NOT_LISTED;
+        }
+        entries.add(code.get());
+        return ListChange.ADDED;
     }
     
     @NonNull

@@ -147,7 +147,7 @@ Errors are always JSON:
 | `POST`   | `/check`                                     | -                      | Same lookup, with a JSON body and optional `metadata`           |
 | `GET`    | `/amiusingavpn`                              | none (no key)          | Check the caller's own IP, disabled unless `amiusingavpn: true` |
 | `GET`    | `/stats`                                     | `VIEW_STATS`           | Source status, list sizes and memory usage                      |
-| `POST`   | `/blacklist/modify?type=ASN\|COUNTRY&entry=` | `MANAGE_BLACKLIST`     | Toggle a blacklist entry (`AS13335`, `GB`, `United Kingdom`). `&action=add` or `remove` only does that |
+| `POST`   | `/blacklist/modify?type=ASN\|COUNTRY&entry=` | `MANAGE_BLACKLIST`     | Toggle a blacklist entry (`AS13335`, `GB`, `United Kingdom`), countries are stored as their code. `&action=add` or `remove` only does that |
 | `GET`    | `/blacklist/list`                            | `MANAGE_BLACKLIST`     | List the blacklists                                             |
 | `POST`   | `/allowlist/modify?type=IP_RANGE\|ASN&entry=`| `MANAGE_BLACKLIST`     | Toggle an allowlist entry (`203.0.113.0/24`, `AS1221`), with the same `action` option |
 | `GET`    | `/allowlist/list`                            | `MANAGE_BLACKLIST`     | List the allowlists                                             |

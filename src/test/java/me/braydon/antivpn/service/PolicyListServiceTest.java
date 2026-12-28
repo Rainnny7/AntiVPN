@@ -12,7 +12,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -85,6 +87,40 @@ class PolicyListServiceTest {
         assertThat(service.getBlacklists(null, "SE", "sweden")).containsExactly(Blacklist.BlacklistType.COUNTRY);
         assertThat(service.getBlacklists(null, "US", "United States")).isEmpty();
         assertThat(service.getBlacklists(null, null, null)).isEmpty();
+    }
+    
+    @Test
+    void removesCountriesIgnoringCase() {
+        service.modifyBlacklist(Blacklist.BlacklistType.COUNTRY, "GB", ListAction.TOGGLE);
+        
+        assertThat(service.modifyBlacklist(Blacklist.BlacklistType.COUNTRY, "gb", ListAction.TOGGLE)).isEqualTo(ListChange.REMOVED);
+        assertThat(service.getBlacklists(null, "GB", "United Kingdom")).isEmpty();
+    }
+    
+    @Test
+    void storesCountriesAsTheirCode() {
+        assertThat(service.modifyBlacklist(Blacklist.BlacklistType.COUNTRY, " uk ", ListAction.ADD)).isEqualTo(ListChange.ADDED);
+        assertThat(service.modifyBlacklist(Blacklist.BlacklistType.COUNTRY, "United Kingdom", ListAction.ADD)).isEqualTo(ListChange.ALREADY_LISTED);
+        assertThat(service.modifyBlacklist(Blacklist.BlacklistType.COUNTRY, "the netherlands", ListAction.ADD)).isEqualTo(ListChange.ADDED);
+        assertThat(blacklists.getFirst().getEntries()).containsExactlyInAnyOrder("GB", "NL");
+        assertThat(service.modifyBlacklist(Blacklist.BlacklistType.COUNTRY, "UK", ListAction.REMOVE)).isEqualTo(ListChange.REMOVED);
+        assertThat(service.modifyBlacklist(Blacklist.BlacklistType.COUNTRY, "UK", ListAction.REMOVE)).isEqualTo(ListChange.NOT_LISTED);
+        assertThatThrownBy(() -> service.modifyBlacklist(Blacklist.BlacklistType.COUNTRY, "Atlantis", ListAction.ADD)).isInstanceOf(APIException.class);
+    }
+    
+    @Test
+    void replacesOrRemovesOlderCountryEntries() {
+        Blacklist blacklist = new Blacklist();
+        blacklist.setType(Blacklist.BlacklistType.COUNTRY);
+        blacklist.setEntries(new HashSet<>(Set.of("UK", "Sweden", "Atlantis")));
+        blacklists.add(blacklist);
+        service.reload();
+        assertThat(service.getBlacklists(null, "SE", "Sweden")).containsExactly(Blacklist.BlacklistType.COUNTRY); // Still works
+        
+        assertThat(service.modifyBlacklist(Blacklist.BlacklistType.COUNTRY, "GB", ListAction.ADD)).isEqualTo(ListChange.ADDED);
+        assertThat(service.modifyBlacklist(Blacklist.BlacklistType.COUNTRY, "SE", ListAction.REMOVE)).isEqualTo(ListChange.REMOVED);
+        assertThat(service.modifyBlacklist(Blacklist.BlacklistType.COUNTRY, "atlantis", ListAction.REMOVE)).isEqualTo(ListChange.REMOVED);
+        assertThat(blacklist.getEntries()).containsExactly("GB");
     }
     
     @Test
