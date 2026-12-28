@@ -12,13 +12,14 @@ import org.springframework.stereotype.Component;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Makes sure there's a fully privileged API key on start.
  * <p>
  * When {@code auth.admin-key} is set, that key is created (or updated)
  * with every permission and no rate limits. Otherwise, a random key is generated and
- * logged once, if no API keys exist yet.
+ * logged once, if no API keys exist yet. It has no rate limits either.
  * </p>
  *
  * @author Braydon
@@ -30,6 +31,11 @@ public class APIKeyInitializer implements ApplicationRunner {
      * The description of the key managed by {@code auth.admin-key}.
      */
     public static final String ADMIN_DESCRIPTION = "Admin (auth.admin-key)";
+    
+    /**
+     * The description of the key that's generated without an {@code auth.admin-key}.
+     */
+    public static final String DEFAULT_DESCRIPTION = "First API Key";
     
     /**
      * The shortest admin key that's accepted.
@@ -46,6 +52,14 @@ public class APIKeyInitializer implements ApplicationRunner {
     
     @Override
     public void run(@NonNull ApplicationArguments args) {
+        // Generated keys used to get the default limits, which a busy server goes over
+        for (APIKey generated : apiKeyRepository.findByDescription(DEFAULT_DESCRIPTION)) {
+            if (generated.hasDefaultRateLimits()) {
+                generated.setRateLimits(new HashMap<>());
+                apiKeyRepository.save(generated);
+                log.info("Removed the rate limits of the generated API key {}", APIKey.mask(generated.getSecret()));
+            }
+        }
         if (!adminKey.isEmpty()) {
             syncAdminKey();
         } else if (apiKeyRepository.count() == 0L) {
@@ -72,13 +86,15 @@ public class APIKeyInitializer implements ApplicationRunner {
             apiKey.setPermissions(new HashSet<>(Set.of(APIKey.Permission.values())));
             apiKey.setBanned(null);
         }
-        apiKey.setRateLimits(new HashMap<>()); // No limits, so it's never rate limited or banned
+        apiKey.setRateLimits(new HashMap<>()); // No limits, so it's never rate limited
         apiKeyRepository.save(apiKey);
         log.info("Admin API key {} is ready with every permission and no rate limits", APIKey.mask(adminKey));
     }
     
     private void createDefaultKey() {
-        APIKey apiKey = APIKey.generate(apiKeyRepository, "First API Key", APIKey.Permission.values());
+        APIKey apiKey = APIKey.create(UUID.randomUUID().toString(), DEFAULT_DESCRIPTION, APIKey.Permission.values());
+        apiKey.setRateLimits(new HashMap<>()); // No limits, same as the admin key
+        apiKeyRepository.save(apiKey);
         Set<APIKey.Permission> permissions = apiKey.getPermissions();
         
         // Log the creation, this is the only time the full key is logged

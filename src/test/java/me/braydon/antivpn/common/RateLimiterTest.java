@@ -46,17 +46,13 @@ class RateLimiterTest {
     }
     
     @Test
-    void restrictsBeforeDisabling() {
-        RateLimiter rateLimiter = new RateLimiter(1, TimeUnit.HOURS);
-        assertThat(rateLimiter.tryAcquire()).isTrue();
-        for (int i = 0; i < 15; i++) {
-            assertThat(rateLimiter.tryAcquire()).isFalse();
+    void recoversAfterBeingHammered() throws InterruptedException {
+        RateLimiter rateLimiter = new RateLimiter(20, TimeUnit.SECONDS);
+        for (int i = 0; i < 500; i++) {
+            rateLimiter.tryAcquire();
         }
-        assertThat(rateLimiter.isDisabled()).isFalse(); // First offense only restricts
         
-        for (int i = 0; i < 15; i++) {
-            assertThat(rateLimiter.tryAcquire()).isFalse();
-        }
-        assertThat(rateLimiter.isDisabled()).isTrue();
+        Thread.sleep(200L);
+        assertThat(rateLimiter.tryAcquire()).isTrue();
     }
 }

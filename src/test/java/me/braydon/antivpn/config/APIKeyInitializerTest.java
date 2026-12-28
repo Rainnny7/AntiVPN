@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -113,6 +114,35 @@ class APIKeyInitializerTest {
         
         assertThat(keys).hasSize(1);
         assertThat(keys.values().iterator().next().getPermissions()).containsExactlyInAnyOrder(APIKey.Permission.values());
+    }
+    
+    @Test
+    void generatedKeysHaveNoRateLimits() {
+        run("");
+        assertThat(keys.values().iterator().next().getRateLimits()).isEmpty();
+        
+        // Keys generated before this are upgraded, unless their limits were changed
+        APIKey old = APIKey.create("old-key", APIKeyInitializer.DEFAULT_DESCRIPTION);
+        APIKey changed = APIKey.create("changed-key", APIKeyInitializer.DEFAULT_DESCRIPTION);
+        changed.setRateLimits(new HashMap<>(Map.of(TimeUnit.MINUTES, 5)));
+        keys.put("old-key", old);
+        keys.put("changed-key", changed);
+        run("");
+        assertThat(old.getRateLimits()).isEmpty();
+        assertThat(changed.getRateLimits()).hasSize(1);
+    }
+    
+    @Test
+    void limitedKeysAreNeverBanned() {
+        APIKey key = APIKey.create("busy-key", "Customer");
+        boolean limited = false;
+        for (int i = 0; i < 500; i++) {
+            key.use();
+            limited |= key.checkRateLimit();
+        }
+        
+        assertThat(limited).isTrue();
+        assertThat(key.isBanned()).isFalse();
     }
     
     @Test

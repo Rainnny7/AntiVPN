@@ -111,8 +111,9 @@ Every route except `/amiusingavpn` and `/actuator/health` needs an API key in th
 `auth.header`). Anonymous requests are limited to 100 per minute per IP.
 
 Set `auth.admin-key` (`ADMIN_API_KEY`) to an API key of at least 16 characters, and it's created on start with every
-permission and no rate limits. Changing it revokes the previous admin key. Without it, a random fully privileged key is generated on first
-start and logged **once**.
+permission and no rate limits. Changing it revokes the previous admin key. Without it, a random fully privileged
+key without rate limits is generated on first start and logged **once**. Other keys get a `429` while they're over their
+limits.
 
 Errors are always JSON:
 

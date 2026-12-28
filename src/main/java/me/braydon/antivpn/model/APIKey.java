@@ -4,7 +4,6 @@ import lombok.Getter;
 import lombok.NonNull;
 import lombok.Setter;
 import lombok.ToString;
-import lombok.extern.slf4j.Slf4j;
 import me.braydon.antivpn.common.RateLimiter;
 import me.braydon.antivpn.repository.APIKeyRepository;
 
@@ -23,7 +22,6 @@ import java.util.concurrent.TimeUnit;
 @Setter
 @Getter
 @ToString(exclude = "secret")
-@Slf4j(topic = "API Key")
 public class APIKey {
     /**
      * The default rate limits to use.
@@ -47,7 +45,7 @@ public class APIKey {
      *
      * @see RateLimiter for rate limiter
      */
-    private static final Map<String, Map<TimeUnit, RateLimiter>> RATE_LIMITERS = Collections.synchronizedMap(new HashMap<>());
+    private static final Map<String, Map<TimeUnit, RateLimiter>> RATE_LIMITERS = new ConcurrentHashMap<>();
     
     /**
      * The API key secret.
@@ -89,7 +87,7 @@ public class APIKey {
     private Set<Permission> permissions;
     
     /**
-     * Whether this API key is banned.
+     * When this API key was banned, null if it isn't. Only ever set by hand.
      */
     private Date banned;
     
@@ -133,40 +131,10 @@ public class APIKey {
      * </p>
      */
     public void use() {
-        Map<TimeUnit, RateLimiter> rateLimiters = RATE_LIMITERS.getOrDefault(secret, new HashMap<>());
-        boolean modifiedRateLimiters = false; // Whether the rate limiters were modified
-        
-        // Update the rate limiters
-        for (Map.Entry<TimeUnit, Integer> rateLimit : rateLimits.entrySet()) {
-            TimeUnit timeUnit = rateLimit.getKey(); // The time unit of the limit
-            int limit = rateLimit.getValue(); // The limit for the time unit
-            
-            RateLimiter rateLimiter = rateLimiters.get(timeUnit);
-            if (rateLimiter == null) { // Create a new limiter if we don't have one
-                rateLimiter = new RateLimiter(limit, timeUnit);
-                rateLimiters.put(timeUnit, rateLimiter);
-                modifiedRateLimiters = true;
-            } else {
-                if (rateLimiter.getMaxTokens() != limit) { // Updating max tokens for the limiter
-                    rateLimiter.setMaxTokens(limit);
-                    modifiedRateLimiters = true;
-                }
-            }
-            // Mark the API key as banned
-            if (rateLimiter.isDisabled() && !isBanned()) {
-                banned = new Date(); // Set the banned date
-                rateLimiters.clear(); // Clear the rate limiters to refresh them
-                modifiedRateLimiters = true; // We modified the rate limiters
-                log.info("API key {} was banned for excessively exceeding the rate limit", mask(secret)); // Log the ban
-            }
-        }
-        if (modifiedRateLimiters) { // Update the rate limiters if we modified them
-            if (rateLimiters.isEmpty()) { // Remove the rate limiters if they are empty
-                RATE_LIMITERS.remove(secret);
-            } else { // Update the rate limiters
-                RATE_LIMITERS.put(secret, rateLimiters);
-            }
-        }
+        Map<TimeUnit, RateLimiter> rateLimiters = RATE_LIMITERS.computeIfAbsent(secret, key -> new ConcurrentHashMap<>());
+        rateLimits.forEach((timeUnit, limit) ->
+            rateLimiters.computeIfAbsent(timeUnit, key -> new RateLimiter(limit, timeUnit)).setMaxTokens(limit));
+        rateLimiters.keySet().retainAll(rateLimits.keySet());
         uses++;
         lastUsed = new Date();
     }
@@ -189,6 +157,15 @@ public class APIKey {
             return true; // Rate limit exceeded
         }
         return false;
+    }
+    
+    /**
+     * Check if this API key still has the rate limits every new key starts with.
+     *
+     * @return true if they weren't changed, otherwise false
+     */
+    public boolean hasDefaultRateLimits() {
+        return DEFAULT_RATE_LIMITS.equals(rateLimits);
     }
     
     /**
