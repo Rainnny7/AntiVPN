@@ -198,6 +198,9 @@ If you left `ADMIN_API_KEY` blank, the generated key is in the logs: `docker com
 This starts AntiVPN with MariaDB and Redis. The image is published to `ghcr.io/rainnny7/antivpn` for `linux/amd64` and
 `linux/arm64`. Source snapshots and the MaxMind databases are kept in volumes (`/app/data` and `/app/maxmind`).
 
+Port 7500 is plain HTTP, so it's only published on `127.0.0.1`. If other machines need it, set `BIND_ADDRESS` in `.env`
+to a private network's address, or put an HTTPS reverse proxy in front.
+
 ### MaxMind
 
 ASN and location data come from the free [GeoLite2](https://www.maxmind.com/en/geolite2/signup) databases. Set

@@ -6,7 +6,8 @@ services:
     container_name: antivpn
     restart: unless-stopped
     ports:
-      - "7500:7500"
+      # Plain HTTP, so only this machine can reach it unless BIND_ADDRESS says otherwise
+      - "${BIND_ADDRESS:-127.0.0.1}:7500:7500"
     environment:
       ADMIN_API_KEY: ${ADMIN_API_KEY:-}
       DATABASE_URL: jdbc:mariadb://mariadb:3306/antivpn
