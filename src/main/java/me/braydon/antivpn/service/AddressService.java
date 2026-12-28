@@ -179,7 +179,7 @@ public class AddressService {
             addressData.flagCached(cache.getTimestamp()); // Flag the cached data
             return Optional.of(addressData);
         } catch (Exception ex) {
-            log.warn("Address cache lookup failed for {}: {}", ip, ex.toString());
+            log.warn("Address cache lookup failed: {}", ex.toString());
             return Optional.empty();
         } finally {
             metrics.getTracker(DatabaseTracker.class).submitResponseTime(
@@ -191,7 +191,7 @@ public class AddressService {
         try {
             addressCacheRepository.save(CachedAddressData.asCache(addressData, Set.copyOf(data), generation));
         } catch (Exception ex) {
-            log.warn("Failed to cache lookup for {}: {}", addressData.getIp(), ex.toString());
+            log.warn("Failed to cache a lookup: {}", ex.toString());
         }
     }
     

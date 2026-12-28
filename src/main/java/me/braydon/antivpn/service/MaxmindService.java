@@ -145,7 +145,7 @@ public class MaxmindService {
         try {
             return reader.tryAsn(address);
         } catch (Exception ex) {
-            log.warn("ASN lookup failed for {}: {}", address.getHostAddress(), ex.toString());
+            log.warn("ASN lookup failed: {}", ex.toString());
             return Optional.empty();
         }
     }
@@ -165,7 +165,7 @@ public class MaxmindService {
         try {
             return reader.tryCity(address);
         } catch (Exception ex) {
-            log.warn("City lookup failed for {}: {}", address.getHostAddress(), ex.toString());
+            log.warn("City lookup failed: {}", ex.toString());
             return Optional.empty();
         }
     }

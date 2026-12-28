@@ -201,6 +201,9 @@ This starts AntiVPN with MariaDB and Redis. The image is published to `ghcr.io/r
 Port 7500 is plain HTTP, so it's only published on `127.0.0.1`. If other machines need it, set `BIND_ADDRESS` in `.env`
 to a private network's address, or put an HTTPS reverse proxy in front.
 
+Logs only have the route and status of each request. Looked up addresses and player names are left out, unless you set
+`logging.level."[Req/Res Transaction]"` to `debug`.
+
 ### MaxMind
 
 ASN and location data come from the free [GeoLite2](https://www.maxmind.com/en/geolite2/signup) databases. Set
@@ -217,7 +220,7 @@ detections, and any request metadata). Leave it blank to disable. Lookups below 
 ### Behind a reverse proxy
 
 Forwarding headers are ignored by default, since anyone can send them. If AntiVPN is behind a proxy, list its addresses
-so `X-Forwarded-For` is trusted from it (used for `/amiusingavpn`, anonymous rate limits and request logs):
+so `X-Forwarded-For` is trusted from it (used for `/amiusingavpn`, anonymous rate limits and debug logs):
 
 ```yaml
 detection:

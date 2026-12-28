@@ -66,14 +66,17 @@ public class TransactionLogger implements ResponseBodyAdvice<Object> {
         HttpServletResponse response = servletResponse.getServletResponse();
         metrics.getTracker(RequestTracker.class).submitRequest(); // Metrics
         
-        // Getting params
-        Map<String, String> params = new HashMap<>();
-        for (Entry<String, String[]> entry : request.getParameterMap().entrySet()) {
-            params.put(entry.getKey(), Arrays.toString(entry.getValue()));
-        }
-        log.info("[Req] {} | {} | '{}', params={}", request.getMethod(), clientIpResolver.resolve(request), request.getRequestURI(), params);
+        // Addresses and player names are personal, so they're only logged when debugging
+        log.info("[Req] {} '{}' -> {}", request.getMethod(), request.getRequestURI(), response.getStatus());
         
         if (log.isDebugEnabled()) {
+            // Getting params
+            Map<String, String> params = new HashMap<>();
+            for (Entry<String, String[]> entry : request.getParameterMap().entrySet()) {
+                params.put(entry.getKey(), Arrays.toString(entry.getValue()));
+            }
+            log.debug("[Req] from={}, params={}", clientIpResolver.resolve(request), params);
+            
             // Getting headers
             Map<String, String> headers = new HashMap<>();
             Enumeration<String> headerNames = request.getHeaderNames();
