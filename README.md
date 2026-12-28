@@ -233,7 +233,8 @@ Without credentials, AntiVPN uses whatever `GeoLite2-ASN.mmdb` and `GeoLite2-Cit
 
 Set `DISCORD_WEBHOOK_URL` to a Discord channel webhook and every `/check` lookup is posted there (IP, risk, flags,
 detections, and any request metadata). Leave it blank to disable. Lookups below `DISCORD_MIN_RISK` are skipped
-(`0` logs everything; `0.75` is VPN/Tor only). Discord being down never affects the API response.
+(`0` logs everything; `0.75` is VPN/Tor only), and so are repeats of the same IP and `player` metadata within
+15 seconds. Discord being down never affects the API response.
 
 ### Behind a reverse proxy
 

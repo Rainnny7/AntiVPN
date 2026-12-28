@@ -4,6 +4,7 @@ import me.braydon.antivpn.model.AddressData;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,6 +48,16 @@ class DiscordWebhookServiceTest {
         DiscordWebhookService service = new DiscordWebhookService(properties);
         
         assertThat(service.isEnabled()).isFalse();
+    }
+    
+    @Test
+    void skipsRepeatsOfTheSamePlayerOnly() {
+        DiscordWebhookService service = new DiscordWebhookService(new DiscordProperties());
+        
+        assertThat(service.isRepeat("89.35.28.131", Map.of("player", "Steve"))).isFalse();
+        assertThat(service.isRepeat("89.35.28.131", Map.of("player", "Steve"))).isTrue();
+        assertThat(service.isRepeat("89.35.28.131", Map.of("player", "Alex"))).isFalse(); // An alt on the same address
+        assertThat(service.isRepeat("89.35.28.132", Map.of("player", "Steve"))).isFalse();
     }
     
     @Test

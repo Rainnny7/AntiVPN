@@ -14,6 +14,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -31,7 +32,13 @@ public class DiscordWebhookService {
     private static final Pattern WEBHOOK_PATH = Pattern.compile("/api(?:/v\\d+)?/webhooks/\\d+/[A-Za-z0-9._-]+/?");
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10L);
     
+    /**
+     * How long the same player from the same address isn't posted again.
+     */
+    private static final Duration REPEAT_WINDOW = Duration.ofSeconds(15L);
+    
     @NonNull private final DiscordProperties properties;
+    @NonNull private final Map<String, Long> recentLookups = new ConcurrentHashMap<>();
     private final String webhookUrl;
     private final ExecutorService executor;
     
@@ -77,7 +84,8 @@ public class DiscordWebhookService {
      * Queue a lookup result to be posted to Discord.
      * <p>
      * Does nothing if Discord logging is disabled, or if the
-     * lookup's risk is below {@code discord.min-risk}. Failures
+     * lookup's risk is below {@code discord.min-risk}, or if it repeats
+     * one that was just posted. Failures
      * talking to Discord are logged and never affect the API response.
      * </p>
      *
@@ -85,7 +93,7 @@ public class DiscordWebhookService {
      * @param metadata optional request metadata
      */
     public void logLookup(@NonNull AddressData data, Map<String, String> metadata) {
-        if (!shouldLog(data)) {
+        if (!shouldLog(data) || isRepeat(data.getIp(), metadata)) {
             return;
         }
         String body = DiscordWebhookPayload.lookup(properties.getUsername(), data, metadata);
@@ -100,6 +108,25 @@ public class DiscordWebhookService {
      */
     public boolean shouldLog(@NonNull AddressData data) {
         return isEnabled() && data.getRisk() >= properties.getMinRisk();
+    }
+    
+    /**
+     * Whether the same player was just posted from the same address, as
+     * Minecraft servers check each join twice. Other players from that
+     * address are still posted.
+     *
+     * @param ip       the address
+     * @param metadata the request metadata
+     * @return true if this lookup is a repeat
+     */
+    boolean isRepeat(@NonNull String ip, Map<String, String> metadata) {
+        long now = System.nanoTime();
+        if (recentLookups.size() > 1000) {
+            recentLookups.values().removeIf(posted -> now - posted >= REPEAT_WINDOW.toNanos());
+        }
+        String player = metadata == null ? null : metadata.get("player");
+        return recentLookups.compute(ip + "|" + player, (key, posted) ->
+            posted != null && now - posted < REPEAT_WINDOW.toNanos() ? posted : now) != now;
     }
     
     /**
