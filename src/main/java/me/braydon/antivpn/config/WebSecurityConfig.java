@@ -23,6 +23,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.preauth.AbstractPreAuthenticatedProcessingFilter;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
@@ -106,7 +107,7 @@ public class WebSecurityConfig {
             .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .cors(cors -> cors.configurationSource(request -> corsConfiguration))
             .addFilter(keyFilter)
-            .addFilterBefore(new AnonymousRateLimitFilter(), AbstractPreAuthenticatedProcessingFilter.class)
+            .addFilterAfter(new AnonymousRateLimitFilter(), AbstractPreAuthenticatedProcessingFilter.class)
             .authorizeHttpRequests(requests -> requests
                 .requestMatchers(PUBLIC_ROUTES).permitAll()
                 .anyRequest().authenticated())
@@ -150,13 +151,13 @@ public class WebSecurityConfig {
     }
     
     /**
-     * Rate limits requests that don't provide an API key, by client IP.
+     * Rate limits requests that don't provide a valid API key, by client IP.
      */
     private final class AnonymousRateLimitFilter extends OncePerRequestFilter {
         @Override
         protected void doFilterInternal(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response,
                                         @NonNull FilterChain chain) throws ServletException, IOException {
-            if (request.getHeader(authHeader) == null) {
+            if (SecurityContextHolder.getContext().getAuthentication() == null) { // No key, or not a valid one
                 String ip = clientIpResolver.resolve(request);
                 AnonymousLimiter limiter = ipRateLimiters.computeIfAbsent(ip, key -> new AnonymousLimiter());
                 limiter.lastUsed = System.currentTimeMillis();

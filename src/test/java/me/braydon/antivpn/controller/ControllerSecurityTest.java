@@ -244,6 +244,19 @@ class ControllerSecurityTest {
         mvc.perform(get("/amiusingavpn")).andExpect(status().isNotFound());
     }
     
+    @Test
+    void rateLimitsInvalidKeysByIp() throws Exception {
+        when(clientIpResolver.resolve(any())).thenReturn("198.51.100.30");
+        int allowed = 0;
+        while (mvc.perform(get("/amiusingavpn").header("X-API-Key", "nope")).andReturn().getResponse().getStatus() != 429) {
+            allowed++;
+            assertThat(allowed).isLessThan(110); // A token may refill while looping
+        }
+        
+        // Valid keys have their own limits
+        mvc.perform(get("/amiusingavpn").header("X-API-Key", FULL_KEY)).andExpect(status().isNotFound());
+    }
+    
     @TestConfiguration
     static class Mocks {
         @Bean
