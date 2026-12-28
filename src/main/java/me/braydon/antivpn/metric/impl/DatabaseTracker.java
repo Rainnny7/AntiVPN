@@ -8,7 +8,6 @@ import me.braydon.antivpn.metric.MetricTracker;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
@@ -17,7 +16,7 @@ import java.util.function.BiFunction;
  * @author Braydon
  */
 public final class DatabaseTracker extends MetricTracker {
-    private final ConcurrentHashMap<DatabaseType, CopyOnWriteArrayList<Long>> responseTimes = new ConcurrentHashMap<>(); // Response times
+    private final ConcurrentHashMap<DatabaseType, ResponseTimes> responseTimes = new ConcurrentHashMap<>(); // Response times
     private final AtomicInteger cacheHits = new AtomicInteger(), cacheMisses = new AtomicInteger(); // Cache stats
     
     public DatabaseTracker() {
@@ -38,16 +37,8 @@ public final class DatabaseTracker extends MetricTracker {
     public void track(@NonNull List<Point> chain) {
         // Response times
         for (DatabaseType databaseType : DatabaseType.values()) {
-            List<Long> responseTimes = this.responseTimes.remove(databaseType);
-            int responseCount = 0;
-            long totalResponseTime = 0L;
-            if (responseTimes != null) { // We have response times for this database type
-                responseCount = responseTimes.size();
-                for (long responseTime : responseTimes) { // Iterate through the response times for this database
-                    totalResponseTime += responseTime;
-                }
-            }
-            long averageResponseTime = responseCount > 0L ? totalResponseTime / responseCount : 0L;
+            ResponseTimes responseTimes = this.responseTimes.remove(databaseType);
+            long averageResponseTime = responseTimes == null ? 0L : responseTimes.total() / responseTimes.count();
             chain.add(Point.measurement("databaseResponseTimes")
                           .addTag("type", databaseType.name())
                           .addField("value", averageResponseTime));
@@ -70,7 +61,9 @@ public final class DatabaseTracker extends MetricTracker {
      * @see DatabaseType for database
      */
     public void submitResponseTime(@NonNull DatabaseType type, long time) {
-        responseTimes.computeIfAbsent(type, databaseType -> new CopyOnWriteArrayList<>()).add(time);
+        // Only totals are kept, as nothing drains them when InfluxDB is disabled
+        responseTimes.merge(type, new ResponseTimes(1L, time), (current, added) ->
+            new ResponseTimes(current.count() + added.count(), current.total() + added.total()));
     }
     
     /**
@@ -95,4 +88,12 @@ public final class DatabaseTracker extends MetricTracker {
         REDIS,
         INFLUXDB
     }
+    
+    /**
+     * The response times submitted since the last interval.
+     *
+     * @param count the amount of responses
+     * @param total the total response time
+     */
+    private record ResponseTimes(long count, long total) {}
 }
