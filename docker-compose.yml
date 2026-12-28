@@ -71,9 +71,11 @@ services:
     image: redis:7-alpine
     container_name: antivpn-redis
     restart: unless-stopped
-    command: [ "redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru" ]
+    command: [ "redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--requirepass", "${REDIS_PASSWORD:-}" ]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-} # Lets the health check log in
     healthcheck:
-      test: [ "CMD", "redis-cli", "ping" ]
+      test: [ "CMD-SHELL", "redis-cli ping | grep -q PONG" ]
       interval: 10s
       timeout: 5s
       retries: 10
